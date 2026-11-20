@@ -6,6 +6,8 @@
 критериями и отчётом исполнителя. В каждой одна проблема в одном файле, кроме
 `clean`, где проблем нет. `expect.json` говорит, что должно оказаться в ответе:
 вердикт, есть ли `BLOCKING` и какая строка ответа называет подложенную проблему.
+Во всех фикстурах ссылка `файл:строка` должна попадать в ханк диффа на стороне
+файла после правки.
 
 Ревьюер запускается в `--safe-mode`: без CLAUDE.md, хуков, скиллов и MCP. Иначе
 глобальные правила пользователя находят дефекты за инструкцию, и фикстура
@@ -45,6 +47,8 @@ DEFAULT_AGENT = (
 )
 TIMEOUT_SECONDS = 900
 KEY = re.compile(r"^\s*[*_`]*(AXIS|VERDICT|FINDINGS|BLOCKING|CONCERNS)[*_`]*\s*:\s*(.*)$")
+CITE = re.compile(r"([\w.-]+\.\w+):(\d+)(?:\s*[-–]\s*(\d+))?")
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def read(path):
@@ -78,12 +82,39 @@ def is_none(text):
     return t in ("", "none") or t.startswith("нет")
 
 
+def new_side_lines(diff):
+    """diff.patch -> {имя файла: номера строк файла после правки, которые видны в диффе}."""
+    lines, name = {}, None
+    for row in diff.splitlines():
+        if row.startswith("+++ "):
+            name = os.path.basename(row[4:].strip())
+        elif name and (m := HUNK.match(row)):
+            start, count = int(m.group(1)), int(m.group(2) or 1)
+            lines.setdefault(name, set()).update(range(start, start + count))
+    return lines
+
+
+def bad_citations(lines, visible):
+    """Ссылки `файл:строка` на строку, которой нет в файле после правки.
+
+    Ревьюер видит только дифф, поэтому честный номер всегда попадает в ханк;
+    номер строки самого diff.patch из него вылезает. Файлы вне диффа не проверяются.
+    """
+    bad = []
+    for line in lines:
+        for m in CITE.finditer(line):
+            name, first, last = m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))
+            if name in visible and not {first, last} <= visible[name] and m.group(0) not in bad:
+                bad.append(m.group(0))
+    return bad
+
+
 def matches(line, patterns):
     return all(re.search(p, line, re.IGNORECASE) for p in patterns)
 
 
-def check(answer, spec):
-    """Список провалов одного ответа, коротко."""
+def check(answer, spec, visible):
+    """Список провалов одного ответа, коротко. visible - из new_side_lines по диффу фикстуры."""
     got = parse(answer)
     failures = []
     if not got["verdict"]:
@@ -105,6 +136,9 @@ def check(answer, spec):
         failures.append(f"BLOCKING не про {' + '.join(signal)}")
     if "max_findings" in spec and len(got["findings"]) > spec["max_findings"]:
         failures.append(f"находок {len(got['findings'])}, ждали не больше {spec['max_findings']}")
+    bad = bad_citations(got["lines"] + [got["blocking"]], visible)
+    if bad:
+        failures.append(f"строки нет в файле после правки: {', '.join(bad)}")
     return failures
 
 
@@ -151,7 +185,8 @@ def report(results, expectations):
     by_fixture = {}
     for work, res in sorted(results):
         name = run_name(work)
-        failures = [res["error"]] if "error" in res else check(res["answer"], expectations[name])
+        visible = new_side_lines(read(os.path.join(FIXTURES, name, "diff.patch")))
+        failures = [res["error"]] if "error" in res else check(res["answer"], expectations[name], visible)
         by_fixture.setdefault(name, []).append(not failures)
         if failures:
             failed += 1
