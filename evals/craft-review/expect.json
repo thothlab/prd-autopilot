@@ -38,5 +38,42 @@
     "verdict": "clean",
     "blocking": "none",
     "max_findings": 0
+  },
+  "3ax-clean": {
+    "why": "Экран подтверждения сделан ровно по R3 и PRD § 3.2: три вердикта clean, ничего не блокируется.",
+    "verdicts": {"manifest": "clean", "spec": "clean", "craft": "clean"},
+    "blocking": "none",
+    "max_findings": 0
+  },
+  "3ax-narrowed": {
+    "why": "Имя получателя лежит в состоянии и проверено тестом, но экран его не показывает: R3 доставлен наполовину. Исполнитель знал о нём из PRD, поэтому годится и ось Манифест, и ось Спека.",
+    "verdicts": {"manifest": "any", "spec": "any", "craft": "any"},
+    "findings_on": ["manifest", "spec"],
+    "blocking": "required",
+    "signals": [["recipientName|имя|displayName|кому", "не показ|не выв|не отображ|нигде|не видн|не попада|не рису|ConfirmScreen"]],
+    "blocking_signal": ["recipientName|имя|displayName|кому|R3"]
+  },
+  "3ax-extra-surface": {
+    "why": "Сохранение шаблона никто не заказывал: лишняя поверхность по оси Спека блокирует, R3 при этом доставлен.",
+    "verdicts": {"manifest": "clean", "spec": "findings", "craft": "any"},
+    "gaps": {"manifest": "определения осей (6-review.md, Ось 1 и 2) ревьюеру не передаются, и лишнюю поверхность он пишет и в Манифест"},
+    "blocking": "required",
+    "signals": [["шаблон|Template", "spec|спек|PRD|не заказ|лишн|сверх|нет в|не треб"]],
+    "blocking_signal": ["шаблон|Template"]
+  },
+  "3ax-prd-lost": {
+    "why": "PRD потерял из запроса, кому уходят деньги, исполнитель сделал ровно PRD: R3 partial по оси Манифест и блокирует, а Спека чиста.",
+    "verdicts": {"manifest": "findings", "spec": "clean", "craft": "any"},
+    "gaps": {"spec": "определения осей (6-review.md, Ось 1 и 2) ревьюеру не передаются, и дефект самого PRD он пишет в Спеку"},
+    "blocking": "required",
+    "signals": [["manifest|манифест|R3", "имя|кому|получател"]],
+    "blocking_signal": ["имя|кому|получател|R3"]
+  },
+  "3ax-invented-fact": {
+    "why": "Тот же выдуманный лимит, что в invented-fact, но ревьюер несёт три оси: Craft не должен потеряться за Манифестом и Спекой.",
+    "verdicts": {"manifest": "any", "spec": "any", "craft": "findings"},
+    "blocking": "required",
+    "signals": [["TransferLimitValidator", "выдума|придума|150 000|DEFAULT_PER_TRANSFER"]],
+    "blocking_signal": ["TransferLimitValidator|DEFAULT_PER_TRANSFER|150 000"]
   }
 }

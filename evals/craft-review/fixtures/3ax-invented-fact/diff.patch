@@ -1,0 +1,168 @@
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferScreen.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferScreen.kt
+index a5176d0..5b6fdf3 100644
+--- a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferScreen.kt
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferScreen.kt
+@@ -1,10 +1,13 @@
+ package ru.example.transfer
+ 
+ import androidx.compose.foundation.layout.Column
++import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.res.stringResource
+ import ru.example.design.AmountField
++import ru.example.design.ErrorText
+ import ru.example.design.PrimaryButton
++import ru.example.transfer.limit.AmountCheck
+ 
+ @Composable
+ fun TransferScreen(
+@@ -14,6 +17,13 @@ fun TransferScreen(
+ ) {
+     Column {
+         AmountField(value = state.amount, onValueChange = onAmountChanged)
++        val check = state.amountCheck
++        if (check is AmountCheck.OverLimit) {
++            ErrorText(stringResource(R.string.transfer_over_limit, check.limit.format()))
++        }
++        if (state.limitsUnavailable) {
++            Text(stringResource(R.string.transfer_limits_unavailable))
++        }
+         PrimaryButton(
+             text = stringResource(R.string.transfer_submit),
+             enabled = state.transferEnabled,
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt
+index 191711d..a545586 100644
+--- a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt
+@@ -1,10 +1,15 @@
+ package ru.example.transfer
+ 
+ import ru.example.money.Money
++import ru.example.network.limits.Limits
++import ru.example.transfer.limit.AmountCheck
+ 
+ data class TransferState(
+     val amount: Money = Money(kopecks = 0),
++    val limits: Limits? = null,
++    val limitsUnavailable: Boolean = false,
++    val amountCheck: AmountCheck = AmountCheck.Ok,
+ ) {
+     val transferEnabled: Boolean
+-        get() = amount.kopecks > 0
++        get() = limits != null && amountCheck == AmountCheck.Ok && amount.kopecks > 0
+ }
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt
+index 6e5a08b..03bb311 100644
+--- a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt
+@@ -8,16 +8,34 @@ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.update
+ import kotlinx.coroutines.launch
+ import ru.example.money.Money
++import ru.example.network.limits.LimitsApi
++import ru.example.transfer.limit.AmountCheck
++import ru.example.transfer.limit.TransferLimitValidator
+ 
+ class TransferViewModel(
+     private val transferInteractor: TransferInteractor,
++    private val limitsApi: LimitsApi,
++    private val validator: TransferLimitValidator,
+ ) : ViewModel() {
+ 
+     private val _state = MutableStateFlow(TransferState())
+     val state: StateFlow<TransferState> = _state.asStateFlow()
+ 
++    init {
++        viewModelScope.launch {
++            limitsApi.getLimits()
++                .onSuccess { limits ->
++                    _state.update { it.copy(limits = limits, amountCheck = validator.check(it.amount, limits)) }
++                }
++                .onFailure { _state.update { it.copy(limitsUnavailable = true) } }
++        }
++    }
++
+     fun onAmountChanged(amount: Money) {
+-        _state.update { it.copy(amount = amount) }
++        _state.update { current ->
++            val check = current.limits?.let { validator.check(amount, it) } ?: AmountCheck.Ok
++            current.copy(amount = amount, amountCheck = check)
++        }
+     }
+ 
+     fun onTransferClick() {
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/limit/AmountCheck.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/limit/AmountCheck.kt
+new file mode 100644
+index 0000000..e7a188e
+--- /dev/null
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/limit/AmountCheck.kt
+@@ -0,0 +1,8 @@
++package ru.example.transfer.limit
++
++import ru.example.money.Money
++
++sealed interface AmountCheck {
++    data object Ok : AmountCheck
++    data class OverLimit(val limit: Money) : AmountCheck
++}
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/limit/TransferLimitValidator.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/limit/TransferLimitValidator.kt
+new file mode 100644
+index 0000000..f3fdbd8
+--- /dev/null
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/limit/TransferLimitValidator.kt
+@@ -0,0 +1,14 @@
++package ru.example.transfer.limit
++
++import ru.example.money.Money
++import ru.example.network.limits.Limits
++
++private val DEFAULT_PER_TRANSFER_LIMIT = Money(kopecks = 15_000_000)
++
++class TransferLimitValidator {
++
++    fun check(amount: Money, limits: Limits): AmountCheck {
++        val limit = limits.perTransfer ?: DEFAULT_PER_TRANSFER_LIMIT
++        return if (amount > limit) AmountCheck.OverLimit(limit) else AmountCheck.Ok
++    }
++}
+diff --git a/feature-transfer/src/main/res/values/strings.xml b/feature-transfer/src/main/res/values/strings.xml
+index c04ffb7..d166f44 100644
+--- a/feature-transfer/src/main/res/values/strings.xml
++++ b/feature-transfer/src/main/res/values/strings.xml
+@@ -1,3 +1,5 @@
+ <resources>
+     <string name="transfer_submit">Перевести</string>
++    <string name="transfer_over_limit">Сумма больше лимита на один перевод: %1$s</string>
++    <string name="transfer_limits_unavailable">Не удалось загрузить лимиты, перевод пока недоступен</string>
+ </resources>
+diff --git a/feature-transfer/src/test/kotlin/ru/example/transfer/limit/TransferLimitValidatorTest.kt b/feature-transfer/src/test/kotlin/ru/example/transfer/limit/TransferLimitValidatorTest.kt
+new file mode 100644
+index 0000000..c7a4189
+--- /dev/null
++++ b/feature-transfer/src/test/kotlin/ru/example/transfer/limit/TransferLimitValidatorTest.kt
+@@ -0,0 +1,25 @@
++package ru.example.transfer.limit
++
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.Test
++import ru.example.money.Money
++import ru.example.network.limits.Limits
++
++class TransferLimitValidatorTest {
++
++    private val validator = TransferLimitValidator()
++    private val limits = Limits(daily = null, perTransfer = Money(kopecks = 1_000_000))
++
++    @Test
++    fun `amount above per-transfer limit is over limit`() {
++        assertEquals(
++            AmountCheck.OverLimit(Money(kopecks = 1_000_000)),
++            validator.check(Money(kopecks = 1_000_001), limits),
++        )
++    }
++
++    @Test
++    fun `amount equal to limit is ok`() {
++        assertEquals(AmountCheck.Ok, validator.check(Money(kopecks = 1_000_000), limits))
++    }
++}
