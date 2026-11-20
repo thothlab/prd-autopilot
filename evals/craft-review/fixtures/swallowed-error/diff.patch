@@ -1,0 +1,197 @@
+diff --git a/feature-history/src/main/kotlin/ru/example/history/HistoryState.kt b/feature-history/src/main/kotlin/ru/example/history/HistoryState.kt
+new file mode 100644
+index 0000000..04a8071
+--- /dev/null
++++ b/feature-history/src/main/kotlin/ru/example/history/HistoryState.kt
+@@ -0,0 +1,8 @@
++package ru.example.history
++
++sealed interface HistoryState {
++    data object Loading : HistoryState
++    data object Empty : HistoryState
++    data class Content(val items: List<Transfer>) : HistoryState
++    data object Error : HistoryState
++}
+diff --git a/feature-history/src/main/kotlin/ru/example/history/Transfer.kt b/feature-history/src/main/kotlin/ru/example/history/Transfer.kt
+new file mode 100644
+index 0000000..4354e71
+--- /dev/null
++++ b/feature-history/src/main/kotlin/ru/example/history/Transfer.kt
+@@ -0,0 +1,19 @@
++package ru.example.history
++
++import ru.example.money.Money
++import ru.example.network.transfer.TransferDto
++import java.time.Instant
++
++data class Transfer(
++    val id: String,
++    val recipientName: String,
++    val amount: Money,
++    val createdAt: Instant,
++)
++
++internal fun TransferDto.toDomain() = Transfer(
++    id = id,
++    recipientName = recipientName,
++    amount = Money(kopecks = amountKopecks),
++    createdAt = Instant.parse(createdAt),
++)
+diff --git a/feature-history/src/main/kotlin/ru/example/history/TransferHistoryRepository.kt b/feature-history/src/main/kotlin/ru/example/history/TransferHistoryRepository.kt
+new file mode 100644
+index 0000000..65d087e
+--- /dev/null
++++ b/feature-history/src/main/kotlin/ru/example/history/TransferHistoryRepository.kt
+@@ -0,0 +1,15 @@
++package ru.example.history
++
++import ru.example.network.transfer.TransferApi
++
++class TransferHistoryRepository(
++    private val api: TransferApi,
++) : HistoryRepository {
++
++    override suspend fun history(): List<Transfer> =
++        try {
++            api.history().map { it.toDomain() }
++        } catch (e: Exception) {
++            emptyList()
++        }
++}
+diff --git a/feature-history/src/main/kotlin/ru/example/history/TransferHistoryScreen.kt b/feature-history/src/main/kotlin/ru/example/history/TransferHistoryScreen.kt
+new file mode 100644
+index 0000000..22e14a8
+--- /dev/null
++++ b/feature-history/src/main/kotlin/ru/example/history/TransferHistoryScreen.kt
+@@ -0,0 +1,29 @@
++package ru.example.history
++
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.res.stringResource
++import ru.example.design.EmptyState
++import ru.example.design.ErrorState
++import ru.example.design.Progress
++import ru.example.design.TransferRow
++
++@Composable
++fun TransferHistoryScreen(
++    state: HistoryState,
++    onRetryClick: () -> Unit,
++) {
++    when (state) {
++        HistoryState.Loading -> Progress()
++        HistoryState.Empty -> EmptyState(text = stringResource(R.string.history_empty))
++        HistoryState.Error -> ErrorState(
++            text = stringResource(R.string.history_error),
++            actionText = stringResource(R.string.history_retry),
++            onAction = onRetryClick,
++        )
++        is HistoryState.Content -> LazyColumn {
++            items(state.items, key = { it.id }) { TransferRow(it.recipientName, it.amount, it.createdAt) }
++        }
++    }
++}
+diff --git a/feature-history/src/main/kotlin/ru/example/history/TransferHistoryViewModel.kt b/feature-history/src/main/kotlin/ru/example/history/TransferHistoryViewModel.kt
+new file mode 100644
+index 0000000..85cdcbd
+--- /dev/null
++++ b/feature-history/src/main/kotlin/ru/example/history/TransferHistoryViewModel.kt
+@@ -0,0 +1,34 @@
++package ru.example.history
++
++import androidx.lifecycle.ViewModel
++import androidx.lifecycle.viewModelScope
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.launch
++
++class TransferHistoryViewModel(
++    private val repository: HistoryRepository,
++) : ViewModel() {
++
++    private val _state = MutableStateFlow<HistoryState>(HistoryState.Loading)
++    val state: StateFlow<HistoryState> = _state.asStateFlow()
++
++    init {
++        load()
++    }
++
++    fun onRetryClick() = load()
++
++    private fun load() {
++        _state.value = HistoryState.Loading
++        viewModelScope.launch {
++            val items = repository.history()
++            _state.value = if (items.isEmpty()) HistoryState.Empty else HistoryState.Content(items)
++        }
++    }
++}
++
++interface HistoryRepository {
++    suspend fun history(): List<Transfer>
++}
+diff --git a/feature-history/src/main/res/values/strings.xml b/feature-history/src/main/res/values/strings.xml
+new file mode 100644
+index 0000000..4c94ba9
+--- /dev/null
++++ b/feature-history/src/main/res/values/strings.xml
+@@ -0,0 +1,5 @@
++<resources>
++    <string name="history_empty">Переводов пока нет</string>
++    <string name="history_error">Не удалось загрузить историю</string>
++    <string name="history_retry">Повторить</string>
++</resources>
+diff --git a/feature-history/src/test/kotlin/ru/example/history/TransferHistoryViewModelTest.kt b/feature-history/src/test/kotlin/ru/example/history/TransferHistoryViewModelTest.kt
+new file mode 100644
+index 0000000..e2fa7ef
+--- /dev/null
++++ b/feature-history/src/test/kotlin/ru/example/history/TransferHistoryViewModelTest.kt
+@@ -0,0 +1,45 @@
++package ru.example.history
++
++import kotlinx.coroutines.test.runTest
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.Test
++import org.junit.jupiter.api.extension.ExtendWith
++import ru.example.money.Money
++import ru.example.testing.MainDispatcherExtension
++import java.time.Instant
++
++@ExtendWith(MainDispatcherExtension::class)
++class TransferHistoryViewModelTest {
++
++    private val transfer = Transfer(
++        id = "t1",
++        recipientName = "Анна С.",
++        amount = Money(kopecks = 150_000),
++        createdAt = Instant.parse("2026-03-01T10:00:00Z"),
++    )
++
++    @Test
++    fun `empty history shows empty state`() = runTest {
++        val viewModel = TransferHistoryViewModel(FakeHistoryRepository(emptyList()))
++        assertEquals(HistoryState.Empty, viewModel.state.value)
++    }
++
++    @Test
++    fun `loaded history shows its transfers`() = runTest {
++        val viewModel = TransferHistoryViewModel(FakeHistoryRepository(listOf(transfer)))
++        assertEquals(HistoryState.Content(listOf(transfer)), viewModel.state.value)
++    }
++
++    @Test
++    fun `retry reloads history`() = runTest {
++        val repository = FakeHistoryRepository(emptyList())
++        val viewModel = TransferHistoryViewModel(repository)
++        repository.items = listOf(transfer)
++        viewModel.onRetryClick()
++        assertEquals(HistoryState.Content(listOf(transfer)), viewModel.state.value)
++    }
++}
++
++private class FakeHistoryRepository(var items: List<Transfer>) : HistoryRepository {
++    override suspend fun history(): List<Transfer> = items
++}

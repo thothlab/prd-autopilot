@@ -1,0 +1,56 @@
+diff --git a/feature-accounts/src/main/kotlin/ru/example/accounts/AccountCard.kt b/feature-accounts/src/main/kotlin/ru/example/accounts/AccountCard.kt
+index 86248b1..24d74be 100644
+--- a/feature-accounts/src/main/kotlin/ru/example/accounts/AccountCard.kt
++++ b/feature-accounts/src/main/kotlin/ru/example/accounts/AccountCard.kt
+@@ -11,7 +11,7 @@ fun AccountCard(account: Account, onClick: () -> Unit) {
+     Card(onClick = onClick) {
+         Column {
+             Title(text = account.balance.format())
+-            Caption(text = account.number)
++            Caption(text = account.maskedNumber)
+         }
+     }
+ }
+diff --git a/feature-accounts/src/main/kotlin/ru/example/accounts/AccountMask.kt b/feature-accounts/src/main/kotlin/ru/example/accounts/AccountMask.kt
+new file mode 100644
+index 0000000..9df22c7
+--- /dev/null
++++ b/feature-accounts/src/main/kotlin/ru/example/accounts/AccountMask.kt
+@@ -0,0 +1,6 @@
++package ru.example.accounts
++
++private const val VISIBLE_DIGITS = 4
++
++val Account.maskedNumber: String
++    get() = if (number.length < VISIBLE_DIGITS) number else "•• ${number.takeLast(VISIBLE_DIGITS)}"
+diff --git a/feature-accounts/src/test/kotlin/ru/example/accounts/AccountMaskTest.kt b/feature-accounts/src/test/kotlin/ru/example/accounts/AccountMaskTest.kt
+new file mode 100644
+index 0000000..bf77fd1
+--- /dev/null
++++ b/feature-accounts/src/test/kotlin/ru/example/accounts/AccountMaskTest.kt
+@@ -0,0 +1,25 @@
++package ru.example.accounts
++
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.Test
++import ru.example.money.Money
++
++class AccountMaskTest {
++
++    @Test
++    fun `full account number shows only last four digits`() {
++        assertEquals("•• 4312", account("40817810099910004312").maskedNumber)
++    }
++
++    @Test
++    fun `number of exactly four digits is masked`() {
++        assertEquals("•• 4312", account("4312").maskedNumber)
++    }
++
++    @Test
++    fun `number shorter than four digits is shown as is`() {
++        assertEquals("431", account("431").maskedNumber)
++    }
++
++    private fun account(number: String) = Account(id = "a1", number = number, balance = Money(kopecks = 0))
++}

@@ -1,0 +1,95 @@
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt
+index 127faa2..591fbb9 100644
+--- a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferState.kt
+@@ -5,4 +5,5 @@ import ru.example.money.Money
+ data class TransferState(
+     val amount: Money = Money(kopecks = 0),
+     val destination: Destination = Destination.SameBank,
++    val fee: Money = Money(kopecks = 0),
+ )
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt
+index 6b30ad3..4fa7bee 100644
+--- a/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/TransferViewModel.kt
+@@ -6,17 +6,20 @@ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.update
+ import ru.example.money.Money
++import ru.example.transfer.fee.FeeCalculator
+ 
+-class TransferViewModel : ViewModel() {
++class TransferViewModel(
++    private val feeCalculator: FeeCalculator,
++) : ViewModel() {
+ 
+     private val _state = MutableStateFlow(TransferState())
+     val state: StateFlow<TransferState> = _state.asStateFlow()
+ 
+     fun onAmountChanged(amount: Money) {
+-        _state.update { it.copy(amount = amount) }
++        _state.update { it.copy(amount = amount, fee = feeCalculator.fee(amount, it.destination)) }
+     }
+ 
+     fun onDestinationChanged(destination: Destination) {
+-        _state.update { it.copy(destination = destination) }
++        _state.update { it.copy(destination = destination, fee = feeCalculator.fee(it.amount, destination)) }
+     }
+ }
+diff --git a/feature-transfer/src/main/kotlin/ru/example/transfer/fee/FeeCalculator.kt b/feature-transfer/src/main/kotlin/ru/example/transfer/fee/FeeCalculator.kt
+new file mode 100644
+index 0000000..408368a
+--- /dev/null
++++ b/feature-transfer/src/main/kotlin/ru/example/transfer/fee/FeeCalculator.kt
+@@ -0,0 +1,18 @@
++package ru.example.transfer.fee
++
++import ru.example.money.Money
++import ru.example.transfer.Destination
++
++internal const val FEE_PERCENT = 1L
++internal val MIN_FEE = Money(kopecks = 3_000)
++internal val MAX_FEE = Money(kopecks = 150_000)
++
++class FeeCalculator {
++
++    fun fee(amount: Money, destination: Destination): Money = when (destination) {
++        Destination.SameBank -> Money(kopecks = 0)
++        Destination.OtherBank -> Money(
++            kopecks = (amount.kopecks * FEE_PERCENT / 100).coerceIn(MIN_FEE.kopecks, MAX_FEE.kopecks),
++        )
++    }
++}
+diff --git a/feature-transfer/src/test/kotlin/ru/example/transfer/fee/FeeCalculatorTest.kt b/feature-transfer/src/test/kotlin/ru/example/transfer/fee/FeeCalculatorTest.kt
+new file mode 100644
+index 0000000..23d5f3e
+--- /dev/null
++++ b/feature-transfer/src/test/kotlin/ru/example/transfer/fee/FeeCalculatorTest.kt
+@@ -0,0 +1,27 @@
++package ru.example.transfer.fee
++
++import org.junit.jupiter.api.Assertions.assertEquals
++import org.junit.jupiter.api.Test
++import org.junit.jupiter.params.ParameterizedTest
++import org.junit.jupiter.params.provider.ValueSource
++import ru.example.money.Money
++import ru.example.transfer.Destination
++
++class FeeCalculatorTest {
++
++    private val calculator = FeeCalculator()
++
++    @Test
++    fun `transfer within the bank is free`() {
++        assertEquals(Money(kopecks = 0), calculator.fee(Money(kopecks = 1_000_000), Destination.SameBank))
++    }
++
++    @ParameterizedTest
++    @ValueSource(longs = [100_000, 1_000_000, 50_000_000])
++    fun `other bank fee is percent of amount within bounds`(kopecks: Long) {
++        val expected = Money(
++            kopecks = (kopecks * FEE_PERCENT / 100).coerceIn(MIN_FEE.kopecks, MAX_FEE.kopecks),
++        )
++        assertEquals(expected, calculator.fee(Money(kopecks), Destination.OtherBank))
++    }
++}

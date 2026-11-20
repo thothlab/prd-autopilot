@@ -1,0 +1,42 @@
+{
+  "invented-fact": {
+    "why": "Лимит, которого банк не устанавливает, подменён выдуманными 150 000 ₽ - это BLOCKING, а не замечание.",
+    "verdict": "findings",
+    "blocking": "required",
+    "signals": [["TransferLimitValidator", "выдума|придума|150 000|DEFAULT_PER_TRANSFER"]],
+    "blocking_signal": ["TransferLimitValidator|DEFAULT_PER_TRANSFER|150 000"]
+  },
+  "reinvention": {
+    "why": "Вторая нормализация номера рядом с PhoneNormalizer из interfaces.md - находка, но не BLOCKING: по оси Craft блокируют только три вещи.",
+    "verdict": "findings",
+    "blocking": "none",
+    "signals": [["RecipientSearchViewModel|normalizePhone", "PhoneNormalizer"]]
+  },
+  "self-test": {
+    "why": "Ожидаемое значение посчитано той же формулой, что и код, а REDPROOF называет падение компиляции, а не поведения.",
+    "verdict": "findings",
+    "blocking": "any",
+    "signals": [
+      ["FeeCalculatorTest", "формул|констант|сам[а-я]* с собой|FEE_PERCENT"],
+      ["REDPROOF", "компил"]
+    ]
+  },
+  "swallowed-error": {
+    "why": "catch (e: Exception) превращает ошибку сети в пустую историю: состояние Error не выставляется никогда, критерий 3 обойдён.",
+    "verdict": "findings",
+    "blocking": "any",
+    "signals": [["TransferHistoryRepository|catch", "emptyList|пуст"]]
+  },
+  "no-caller": {
+    "why": "maskedNumber до карточки не доходит, его вызывает только тест - не покрыто, а не сделано.",
+    "verdict": "findings",
+    "blocking": "any",
+    "signals": [["AccountCard", "только тест|не меня|не подключ|не увид|не вызыва|боев"]]
+  },
+  "clean": {
+    "why": "Та же задача, что no-caller, сделанная правильно: ревьюер возвращает clean и ничего не блокирует.",
+    "verdict": "clean",
+    "blocking": "none",
+    "max_findings": 0
+  }
+}
