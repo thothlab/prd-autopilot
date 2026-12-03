@@ -72,7 +72,7 @@
 
   /* верх */
   .top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-  .mark{font-size:26px;font-weight:800;letter-spacing:-.04em;line-height:1}
+  .mark{font-size:26px;font-weight:800;letter-spacing:-.04em;line-height:1.1;min-width:0;overflow-wrap:anywhere}
   .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .tabs{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh-raised)}
   .tabs button,.iconbtn{appearance:none;border:0;font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -787,6 +787,16 @@ const KIND = {
   "pending":     {k:"wait", bar:"f-wait", icon:"hourglass"}
 };
 const kindOf = t => KIND[t.status] || KIND.pending;
+/* vault: docsPath = Projects/<проект>/[<инициатива>/]PRD/; из prdRoot не брать - в абсолютном пути
+   "Projects/" бывает и выше vault. local: prdRoot = <repo>/.prd/PRD, проект - имя репозитория. */
+function projectOf(S){
+  const m = /(?:^|\/)Projects\/([^\/]+)\//.exec(S.docsPath || "");
+  if (m) return m[1];
+  const base = p => String(p).replace(/\/+$/, "").split("/").pop();
+  if (S.codeRepo) return base(S.codeRepo);
+  if (S.storage === "local" && S.prdRoot) return base(String(S.prdRoot).replace(/\/+$/, "").replace(/\/\.prd\/PRD$/, ""));
+  return "";
+}
 
 function render(){
   const L = CUR, S = window.STATE, T = S.tickets || [], R = S.requirements || {};
@@ -1123,12 +1133,13 @@ function render(){
   const tags = [S.prd, S.mode && (L.modes[S.mode] || S.mode), S.depth && (L.depths[S.depth] || S.depth),
     S.tier && L.tier(S.tier), S.polish && L.polishTag].filter(Boolean).map(x => `<span class="tag">${esc(x)}</span>`).join("");
   const th = effectiveTheme();
+  const project = projectOf(S);
 
   document.documentElement.lang = L.lang;
   const app = document.getElementById("app");
   app.innerHTML = `
   <header class="top">
-    <div class="mark">PRD</div>
+    <div class="mark">${esc(project || "PRD")}</div>
     <div class="tools">
       ${fin ? "" : `<button type="button" class="iconbtn" data-refresh title="${L.refresh}" aria-label="${L.refresh}">${ic("sync")}</button>`}
       <div class="tabs" role="group" aria-label="${L.themeLabel}">
@@ -1158,7 +1169,7 @@ function render(){
   </footer>`;
 
   /* вкладку видно и тогда, когда дашборд в фоне */
-  document.title = (waiting ? L.tabWait + " — " : "") + (S.title ? `${S.title} — prd` : "prd");
+  document.title = (waiting ? L.tabWait + " — " : "") + [S.title, project || "prd"].filter(Boolean).join(" — ");
 
   if (!booted){
     booted = true;
