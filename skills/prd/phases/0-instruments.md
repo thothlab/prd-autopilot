@@ -79,6 +79,7 @@ window.STATE =
   "concerns": [],
   "stand": null,
   "blind": null,
+  "blindPasses": [],
   "waiting": null,
   "waits": []
 }
