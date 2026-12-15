@@ -18,6 +18,7 @@ window.STATE =
   "slug": "favorites-list",
   "title": "Избранное: кнопка и список",
   "prd": "prd_03",
+  "project": "example",
   "mode": "semi",
   "depth": "normal",
   "agents": 3,
@@ -27,7 +28,7 @@ window.STATE =
   "prdRoot": "/Users/x/Documents/vault/Projects/example/favorites/PRD",
   "livingSpecs": "/Users/x/Documents/vault/Projects/example/favorites/specs",
   "docsPath": "Projects/example/favorites/PRD/",
-  "briefFile": "prd_03_brief.md",
+  "briefFile": "example_prd_03_brief.md",
   "memoryFile": "CLAUDE.md",
   "codeRepo": "/Users/x/Projects/example-app",
   "codeBranch": "codex/prd-03-favorites-list",
@@ -69,7 +70,7 @@ window.STATE =
       "files": ["features/favorites/ui/FavoritesScreen.kt"],
       "tests": { "passed": 34, "failed": 0 },
       "commit": "a1b2c3d",
-      "report": "prd_03_rep_03_transfer-form.md",
+      "report": "example_prd_03_rep_03_transfer-form.md",
       "concerns": []
     }
   ],

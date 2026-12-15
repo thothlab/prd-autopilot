@@ -161,13 +161,13 @@ npx skills add ~/Documents/Projects/prd-autopilot --skill prd -a claude-code -g 
 Имена файлов внутри одинаковые в обоих случаях:
 
 ```
-prd_XX_brief.md          запрос слово в слово — не редактируется
-prd_XX_manifest.md       требования R01…Rnn и судьба каждого
-prd_XX_scratch.md        находки сбора контекста, каждая с источником
-prd_XX_<slug>.md         сам PRD
+<project>_prd_XX_brief.md          запрос слово в слово — не редактируется
+<project>_prd_XX_manifest.md       требования R01…Rnn и судьба каждого
+<project>_prd_XX_scratch.md        находки сбора контекста, каждая с источником
+<project>_prd_XX_<slug>.md         сам PRD
 specs/<domain>/spec.md   спек-дельты к живым спекам
-prd_XX_task_NN_*.md      задачи
-prd_XX_rep_NN_*.md       отчёты по задачам
+<project>_prd_XX_task_NN_*.md      задачи
+<project>_prd_XX_rep_NN_*.md       отчёты по задачам
 run/prd_XX/              state.js и дашборд
 ```
 
