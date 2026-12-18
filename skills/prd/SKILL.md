@@ -172,7 +172,7 @@ description: Takes an initiative from request to delivered code end to end — r
 ├── <project>_prd_XX_task_NN_<slug>.md   задачи
 ├── <project>_prd_XX_rep_NN_<slug>.md    отчёты по задачам
 ├── <project>_prd_XX_handoff_NN_M.md     только когда задача переросла один контекст
-├── specs/<domain>/spec.md               спек-дельты этого PRD: ADDED / MODIFIED / REMOVED
+├── specs/<domain>/spec.md               спек-дельты этого PRD: ADDED / MODIFIED / REMOVED (занят незакрытым прошлым — specs_prd_XX/)
 ├── analysis/<name>.md                   длинные разборы: карты, дампы, находки
 └── run/prd_XX/
     ├── state.js                         состояние прогона — единственный файл, который ты пишешь, через `tools/state.py`
